@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# FinOpsFlow additions
+venv/
+data/
+__pycache__/
+.DS_Store
+finopsflow_dbt/target/
+finopsflow_dbt/logs/
+logs/
