@@ -1,12 +1,12 @@
-import duckdb
+import duckdb                                   # our database engine
 
-con = duckdb.connect()
-path = "data/raw/aws_cur.parquet"
+con = duckdb.connect()                          # temporary in-memory database
+path = "data/raw/aws_cur.parquet"               # the file we generated
 
-print("--- Total rows ---")
+# 1) row count
 print(con.sql(f"SELECT COUNT(*) AS total_rows FROM '{path}'").df())
 
-print("--- Daily cost around the deployment (Oct 15) and burst (Nov 5-7) ---")
+# 2) daily cost around the two planted events
 print(con.sql(f"""
     WITH daily AS (
         SELECT CAST("lineItem/UsageStartDate" AS DATE) AS day,

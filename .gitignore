@@ -230,3 +230,4 @@ __pycache__/
 finopsflow_dbt/target/
 finopsflow_dbt/logs/
 logs/
+finopsflow_dbt/.user.yml
