@@ -1,0 +1,11 @@
+version: 2
+
+sources:
+  - name: finopsflow
+    description: "Raw tables loaded into DuckDB by focus_engine/load_duckdb.py"
+    schema: main
+    tables:
+      - name: focus_costs
+        description: "AWS and Azure billing rows in FOCUS format (about 9.9 million rows)"
+      - name: dau
+        description: "Daily active users, premium users and API calls (90 rows)"
