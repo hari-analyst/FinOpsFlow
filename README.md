@@ -64,10 +64,10 @@ Or step by step:
 | Check | Result |
 |---|---|
 | Rows in focus_costs (AWS + Azure) | 9,900,000 |
-| Required query: SUM(EffectiveCost) by month | [your time] seconds (limit 1 second), PASS |
+| Required query: SUM(EffectiveCost) by month | 0.014 seconds (limit 1 second), PASS |
 | Normalization audit (EC2 vs Azure VM) | identical 19-column FOCUS schema |
-| dbt tests | [your number] passing |
-| Cost per premium user, before vs after 15 Oct | [before] to [after], about [21]% increase |
+| dbt tests | 20 passing , 0 failing |
+| Cost per premium user, before vs after 15 Oct | 4.668 to 5.656 , about 21.2% increase |
 
 ## Documentation
 
