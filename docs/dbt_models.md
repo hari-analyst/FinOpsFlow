@@ -34,3 +34,25 @@ and that effective cost in staging equals effective cost in the raw table.
 - dbt debug : check the configuration and database connection
 - dbt run   : build all models
 - dbt ls    : list models and sources
+
+## Marts (added in the aggregation step)
+
+| Model | Built from | Rows | Grain | Purpose |
+|---|---|---|---|---|
+| daily_cost | stg_focus_costs | about 1,890 | day x provider x account x service category | Required Week 2 aggregation by Day, Account and ServiceCategory |
+| daily_unit_cost | daily_cost, stg_dau | 90 | one row per day | Unit economics: cost per active user, per premium user and per 1,000 API calls |
+
+Marts are materialized as tables, because dashboards read them often and they are small.
+
+## Tests (about 20, all passing)
+
+| Type | Where | What it checks |
+|---|---|---|
+| not_null | staging and marts schema.yml | Key columns have no empty values |
+| unique | dau usage_date, daily_cost_key, daily_unit_cost charge_date | No duplicate rows |
+| accepted_values | provider_name, service_category | Only known provider and category names |
+| singular: assert_daily_cost_matches_staging | tests/ | Mart total equals staging total |
+| singular: assert_no_negative_costs | tests/ | No negative money |
+| singular: assert_cost_not_above_list_price | tests/ | Effective and billed cost never exceed list price |
+
+Run all tests with: cd finopsflow_dbt and then dbt test
