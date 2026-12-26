@@ -1,0 +1,38 @@
+version: 2
+
+models:
+  - name: daily_cost
+    description: "Cost per day, provider, account and service category (table)"
+    columns:
+      - name: daily_cost_key
+        description: "Unique key: provider, account, category and date joined together"
+        data_tests:
+          - unique
+          - not_null
+      - name: charge_date
+        data_tests:
+          - not_null
+      - name: provider_name
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['AWS', 'Azure']
+      - name: service_category
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Compute', 'Storage', 'Databases']
+      - name: effective_cost
+        data_tests:
+          - not_null
+
+  - name: daily_unit_cost
+    description: "Unit economics per day: cost per user and per API call (table)"
+    columns:
+      - name: charge_date
+        data_tests:
+          - unique
+          - not_null
+      - name: cost_per_premium_user
+        data_tests:
+          - not_null

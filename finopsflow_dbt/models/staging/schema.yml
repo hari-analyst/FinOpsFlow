@@ -1,0 +1,32 @@
+version: 2
+
+models:
+  - name: stg_focus_costs
+    description: "Cleaned FOCUS rows for AWS and Azure (view)"
+    columns:
+      - name: provider_name
+        data_tests:
+          - not_null
+      - name: charge_date
+        data_tests:
+          - not_null
+      - name: service_category
+        data_tests:
+          - not_null
+      - name: effective_cost
+        data_tests:
+          - not_null
+      - name: team
+        data_tests:
+          - not_null
+
+  - name: stg_dau
+    description: "Daily active users, one row per day (view)"
+    columns:
+      - name: usage_date
+        data_tests:
+          - unique
+          - not_null
+      - name: premium_users
+        data_tests:
+          - not_null
