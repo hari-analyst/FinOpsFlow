@@ -6,6 +6,9 @@ model-paths: ["models"]
 target-path: "target"
 clean-targets: ["target"]
 
+vars:
+  premium_weight: 3
+
 models:
   finopsflow_dbt:
     staging:
