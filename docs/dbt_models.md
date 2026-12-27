@@ -56,3 +56,13 @@ Marts are materialized as tables, because dashboards read them often and they ar
 | singular: assert_cost_not_above_list_price | tests/ | Effective and billed cost never exceed list price |
 
 Run all tests with: cd finopsflow_dbt and then dbt test
+
+## Unit economics models (Week 3)
+
+| Model | Grain | Purpose |
+|---|---|---|
+| daily_user_allocation | day x user tier (180 rows) | Allocates shared compute and database cost across premium and free users using premium_weight |
+| team_service_cost | month x team x provider x category (72 rows) | Prepares the Sankey diagram |
+
+Setting: premium_weight in dbt_project.yml vars. Extra tests: allocation equals real cost, premium costs more than free.
+Method details: docs/unit_economics.md
