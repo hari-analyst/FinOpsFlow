@@ -1,0 +1,42 @@
+version: 2
+
+models:
+  - name: daily_user_allocation
+    description: "Cloud cost allocated to premium and free users per day (table)"
+    columns:
+      - name: allocation_key
+        description: "Unique key: date and user tier"
+        data_tests:
+          - unique
+          - not_null
+      - name: user_tier
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['premium', 'free']
+      - name: users
+        data_tests:
+          - not_null
+      - name: allocated_cost
+        data_tests:
+          - not_null
+      - name: cost_per_user
+        data_tests:
+          - not_null
+
+  - name: team_service_cost
+    description: "Cost by month, team, provider and service category (table)"
+    columns:
+      - name: team_service_key
+        data_tests:
+          - unique
+          - not_null
+      - name: team
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Search', 'Payments', 'Recommendations', 'Platform']
+      - name: effective_cost
+        data_tests:
+          - not_null
