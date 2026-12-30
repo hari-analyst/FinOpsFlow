@@ -58,6 +58,9 @@ Or step by step:
 | 9 | python benchmark/benchmark_query.py | docs/benchmark_results.md |
 | 10 | python benchmark/normalization_audit.py | docs/normalization_audit.md |
 | 11 | streamlit run dashboard/app.py | dashboard at localhost:8501 |
+| 12 | python anomaly/detect_anomalies.py | data/anomaly/anomalies.parquet |
+| 13 | python anomaly/evaluate_detector.py | precision and recall vs planted events |
+| 14 | python anomaly/mock_webhook_server.py (terminal in green colour), then python anomaly/send_alerts.py --url http://localhost:8000/alert	| webhook alert delivered
 
 ## Results so far
 
