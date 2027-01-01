@@ -11,7 +11,9 @@ import duckdb
 import numpy as np
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
+import json
 
 # ---------- SETTINGS ----------
 DB = Path(__file__).resolve().parent.parent / "data" / "finopsflow.duckdb"
@@ -110,7 +112,13 @@ k2.metric("Average daily cost", money(f_cost["effective_cost"].sum() / days))
 k3.metric("Cost per premium user (daily avg)", f"${premium_cpu:,.2f}")
 k4.metric("Cost per free user (daily avg)", f"${free_cpu:,.2f}")
 
-tab1, tab2, tab3, tab4 = st.tabs(["Cost overview", "Unit economics", "Teams and services", "Pipeline health"])
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
+    "Cost overview",
+    "Unit economics",
+    "Teams and services",
+    "Pipeline health",
+    "Anomaly alerts"
+])
 
 # ---------- TAB 1: COST OVERVIEW ----------
 with tab1:
@@ -181,8 +189,108 @@ with tab3:
                         title="Cost by team and service category",
                         labels={"team": "Team", "effective_cost": "Effective cost (USD)"}))
         with right:
-            show(px.treemap(t, path=[px.Constant("All cloud spend"), "provider_name", "service_category", "team"],
-                            values="effective_cost", title="Where the money goes (preview of the Sankey diagram)"))
+            st.subheader("Cloud cost flow: Provider → Category → Team")
+
+            # Aggregate the cost at each stage
+            provider_cost = (
+                t.groupby("provider_name")["effective_cost"]
+                .sum()
+                .reset_index()
+            )
+
+            category_cost = (
+                t.groupby(["provider_name", "service_category"])["effective_cost"]
+                .sum()
+                .reset_index()
+            )
+
+            team_cost = (
+                t.groupby(["provider_name", "service_category", "team"])["effective_cost"]
+                .sum()
+                .reset_index()
+            )
+
+            labels = ["All cloud spend"]
+            node_map = {("root",): 0}
+
+            # Create unique nodes for providers
+            for provider in provider_cost["provider_name"]:
+                node_map[("provider", provider)] = len(labels)
+                labels.append(provider)
+
+            # Create category nodes, unique within each provider
+            for _, row in category_cost.iterrows():
+                key = ("category", row["provider_name"], row["service_category"])
+                if key not in node_map:
+                    node_map[key] = len(labels)
+                    labels.append(str(row["service_category"]))
+
+            # Create team nodes, unique within provider and category
+            for _, row in team_cost.iterrows():
+                key = (
+                    "team",
+                    row["provider_name"],
+                    row["service_category"],
+                    row["team"]
+                )
+                if key not in node_map:
+                    node_map[key] = len(labels)
+                    labels.append(str(row["team"]))
+
+            sources, targets, values = [], [], []
+
+            # Total spend → provider
+            for _, row in provider_cost.iterrows():
+                sources.append(node_map[("root",)])
+                targets.append(node_map[("provider", row["provider_name"])])
+                values.append(float(row["effective_cost"]))
+
+            # Provider → service category
+            for _, row in category_cost.iterrows():
+                sources.append(node_map[("provider", row["provider_name"])])
+                targets.append(node_map[
+                    ("category", row["provider_name"], row["service_category"])
+                ])
+                values.append(float(row["effective_cost"]))
+
+            # Service category → team
+            for _, row in team_cost.iterrows():
+                sources.append(node_map[
+                    ("category", row["provider_name"], row["service_category"])
+                ])
+                targets.append(node_map[
+                    ("team", row["provider_name"], row["service_category"], row["team"])
+                ])
+                values.append(float(row["effective_cost"]))
+
+            sankey = go.Figure(data=[go.Sankey(
+                arrangement="snap",
+                node=dict(
+                    pad=18,
+                    thickness=18,
+                    label=labels,
+                    line=dict(color="gray", width=0.5)
+                ),
+                link=dict(
+                    source=sources,
+                    target=targets,
+                    value=values,
+                    hovertemplate="%{source.label} → %{target.label}<br>Cost: $%{value:,.2f}<extra></extra>"
+                )
+            )])
+
+            sankey.update_layout(
+                title="How cloud spending flows across teams",
+                height=600,
+                font_size=11,
+                margin=dict(l=10, r=10, t=50, b=10)
+            )
+
+            show(sankey)
+            st.caption(
+                "Flow width represents effective cost. "
+                "The diagram uses the selected providers and billing month."
+            )
         st.subheader("Cost by team and cloud (USD)")
         st.dataframe(t.pivot_table(index="team", columns="provider_name", values="effective_cost", aggfunc="sum").round(0))
 
@@ -229,3 +337,140 @@ with tab4:
         b1.metric("Slowest of 3 runs", f"{slowest:.3f} s")
         b2.metric("Requirement", "under 1 s")
         (st.success if slowest < 1 else st.error)(f"{'PASS' if slowest < 1 else 'FAIL'}: runs {[round(x, 3) for x in timings]} seconds")
+
+# ---------- TAB 5: ANOMALY ALERTS ----------
+with tab5:
+    st.subheader("Cloud cost anomaly incidents")
+
+    ANOMALY_FILE = (
+        Path(__file__).resolve().parent.parent
+        / "data" / "anomaly" / "anomalies.parquet"
+    )
+
+    ALERT_LOG = (
+        Path(__file__).resolve().parent.parent
+        / "data" / "anomaly" / "alert_log.jsonl"
+    )
+
+    if not ANOMALY_FILE.exists():
+        st.warning(
+            "Anomaly results not found. "
+            "Run python anomaly/detect_anomalies.py first."
+        )
+    else:
+        anomalies = pd.read_parquet(ANOMALY_FILE)
+
+        if anomalies.empty:
+            st.success("No cost anomalies detected.")
+        else:
+            anomalies["charge_date"] = pd.to_datetime(
+                anomalies["charge_date"]
+            )
+
+            anomalies = anomalies.sort_values(
+                ["provider_name", "resource_id", "charge_date"]
+            ).reset_index(drop=True)
+
+            # Start a new incident when the resource changes
+            # or when consecutive dates are interrupted.
+            new_run = (
+                anomalies["provider_name"].ne(
+                    anomalies["provider_name"].shift()
+                )
+                | anomalies["resource_id"].ne(
+                    anomalies["resource_id"].shift()
+                )
+                | anomalies["charge_date"].diff().dt.days.ne(1)
+            )
+
+            anomalies["incident_no"] = new_run.cumsum()
+
+            incidents = []
+
+            for _, part in anomalies.groupby("incident_no"):
+                first = part.iloc[0]
+
+                incidents.append({
+                    "Provider": first["provider_name"],
+                    "Service": first["service_name"],
+                    "Team": first["team"],
+                    "Resource": first["resource_id"],
+                    "Start date": part["charge_date"].min().date(),
+                    "End date": part["charge_date"].max().date(),
+                    "Anomaly days": len(part),
+                    "Total cost": part["cost"].sum(),
+                    "Normal cost/day": part["baseline_cost"].mean(),
+                    "Extra cost": part["extra_cost"].sum(),
+                    "Peak multiple": part["ratio"].max()
+                })
+
+            incident_df = pd.DataFrame(incidents)
+
+            # KPI cards
+            c1, c2, c3 = st.columns(3)
+
+            c1.metric("Incidents detected", len(incident_df))
+            c2.metric(
+                "Affected resources",
+                incident_df["Resource"].nunique()
+            )
+            c3.metric(
+                "Total excess cost",
+                money(incident_df["Extra cost"].sum())
+            )
+
+            st.divider()
+
+            st.subheader("Detected incidents")
+
+            display_df = incident_df.copy()
+            display_df["Total cost"] = display_df["Total cost"].map(money)
+            display_df["Normal cost/day"] = (
+                display_df["Normal cost/day"].map(money)
+            )
+            display_df["Extra cost"] = display_df["Extra cost"].map(money)
+            display_df["Peak multiple"] = (
+                display_df["Peak multiple"].map(lambda x: f"{x:.1f}x")
+            )
+
+            st.dataframe(display_df, use_container_width=True)
+
+            st.subheader("Daily anomaly details")
+
+            st.dataframe(
+                anomalies[
+                    [
+                        "charge_date",
+                        "provider_name",
+                        "service_name",
+                        "team",
+                        "resource_id",
+                        "cost",
+                        "baseline_cost",
+                        "extra_cost",
+                        "ratio"
+                    ]
+                ],
+                use_container_width=True
+            )
+
+            # Delivery status from the sender's log
+            st.subheader("Webhook delivery status")
+
+            if ALERT_LOG.exists():
+                sent_records = [
+                    json.loads(line)
+                    for line in ALERT_LOG.read_text().splitlines()
+                    if line.strip()
+                ]
+
+                st.metric(
+                    "Successfully delivered incident records",
+                    len(sent_records)
+                )
+                st.caption(
+                    "Delivery records are read from alert_log.jsonl. "
+                    "This is not a live webhook connection."
+                )
+            else:
+                st.info("No successful webhook deliveries are logged.")
